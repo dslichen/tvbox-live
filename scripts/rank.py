@@ -129,6 +129,18 @@ def probe(url):
 NAME_QUALITY = [("8K", 4320), ("4K", 2160), ("2160", 2160), ("1080", 1080),
                 ("900", 900), ("超清", 1080), ("高清", 1080), ("720", 720), ("标清", 576)]
 
+URL_QUALITY = [(r"4k|2160", 2160), (r"1080|fhd", 1080), (r"hd", 1080),
+               (r"900", 900), (r"720", 720), (r"sd", 576)]
+
+
+def url_height(url):
+    """从地址里嗅探画质线索，如 cctv1hd / 1080p / 4k"""
+    low = url.lower()
+    for pat, h in URL_QUALITY:
+        if re.search(pat, low):
+            return h
+    return 0
+
 
 def name_height(name):
     for kw, h in NAME_QUALITY:
@@ -197,7 +209,7 @@ def main():
     ok_total = 0
     for n, u, g in pairs:
         ok, kbps, h = info.get(u, (False, 0, 0))
-        hh = max(h, name_height(n))
+        hh = max(h, name_height(n), url_height(u))
         d = per.setdefault(n, {"group": g, "ok": [], "bad": []})
         if ok:
             d["ok"].append((u, hh, kbps))
@@ -233,14 +245,25 @@ def main():
         if g not in gnames:
             gnames.append(g)
 
+    def ordered_groups():
+        seq = []
+        for x in GROUP_ORDER + gnames:
+            if x in out_groups and x not in seq:
+                seq.append(x)
+        return seq
+
     def pack(only=None, min_height=0):
         res = []
-        for gname in [x for x in GROUP_ORDER + gnames if x in out_groups]:
+        for gname in ordered_groups():
             if only and gname not in only:
                 continue
             items = []
             for n in out_groups[gname]:
-                urls = [u for u, h, _ in chan[n]["urls"] if h >= min_height]
+                urls, seenu = [], set()
+                for u, h, _ in chan[n]["urls"]:
+                    if h >= min_height and u not in seenu:
+                        seenu.add(u)
+                        urls.append(u)
                 if urls:
                     items.append((n, urls))
             if items:
