@@ -46,6 +46,9 @@ jobs:
       - name: 实测画质与速度 + 重排 + 生成高清版/EPG版/IPv6版
         run: python scripts/rank.py
 
+      - name: 国内 IP 线路排到最前（海外中转排后）
+        run: python scripts/cn_rank.py
+
       - name: 提交更新结果
         run: |
           git config user.name "live-source-bot"
