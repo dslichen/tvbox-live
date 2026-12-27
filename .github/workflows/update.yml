@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      INCLUDE_IPV6: "0"      # 改成 1 则保留 IPv6 源（家里有 IPv6 再开）
+      INCLUDE_IPV6: "1"      # 保留 IPv6 源（单独产出 live_v6*.txt，不影响 IPv4 清单）
       MAX_PER_CHANNEL: "3"   # 每个频道最多保留几条备选线路
       CHECK_TIMEOUT: "6"     # 单条线路探测超时（秒）
       CHECK_WORKERS: "80"    # 采集阶段的并发探测线程数
@@ -43,7 +43,7 @@ jobs:
       - name: 采集 + 校验 + 生成
         run: python scripts/build.py
 
-      - name: 实测画质与速度 + 重排 + 生成高清版/EPG版
+      - name: 实测画质与速度 + 重排 + 生成高清版/EPG版/IPv6版
         run: python scripts/rank.py
 
       - name: 提交更新结果

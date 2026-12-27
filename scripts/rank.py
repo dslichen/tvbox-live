@@ -2,13 +2,15 @@
 # -*- coding: utf-8 -*-
 """
 直播源二次加工：实测每条线路（能否播放 / 分辨率 / 下载速度），
-按「国内已测速线路 > 画质 > 速度」排序，并额外产出高清版与带 tvg-id 的 m3u。
+按「国内已测速线路 > 画质 > 速度」排序，并额外产出高清版、IPv6 版与带 tvg-id 的 m3u。
 
 输入 output/live.txt（由 build.py 生成），输出：
-  output/live.txt       重排后的全量源
-  output/live_top.txt   央视 + 卫视
-  output/live_hd.txt    只保留 1080p 及以上画质的线路
-  output/live.m3u       带 tvg-id / tvg-name / EPG，节目单能对上
+  output/live.txt        重排后的全量源
+  output/live_top.txt    央视 + 卫视
+  output/live_hd.txt     只保留 1080p 及以上画质的线路
+  output/live_v6.txt     IPv6 线路全量（家里有 IPv6 才用）
+  output/live_v6_top.txt IPv6 线路（央视 + 卫视）
+  output/live.m3u        带 tvg-id / tvg-name / EPG，节目单能对上
 """
 
 import os
@@ -42,7 +44,7 @@ GROUP_ORDER = ["央视频道", "卫视频道", "地方频道", "港澳台", "体
 
 
 def trusted_urls():
-    """上游在国内已测速的源（Guovin），这些线路优先排前面"""
+    """上游已测速的源（Guovin），这些线路优先排前面"""
     for u in [TRUST_URL,
               TRUST_URL.replace("raw.githubusercontent.com/Guovin/iptv-api/gd/",
                                 "cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/")]:
@@ -102,7 +104,7 @@ def best_variant(playlist):
 
 def playlist_meta(playlist):
     """判断 m3u8 是直播还是“循环播放的点播/广告文件”
-    返回 (总时长秒, 分片数, 是否伪直播)"""
+    返回 (总时长秒, 分片数, 是否疑似非直播)"""
     total, n = 0.0, 0
     for line in playlist.splitlines():
         line = line.strip()
@@ -112,7 +114,7 @@ def playlist_meta(playlist):
                 total += float(m.group(1))
         elif line and not line.startswith("#"):
             n += 1
-    # 真直播是滑动窗口（没有 ENDLIST）；带 ENDLIST / VOD 标记的是“一整段文件循环播”，
+    # 直播流是滑动窗口（没有 ENDLIST）；带 ENDLIST / VOD 标记的是“一整段文件循环播”，
     # 也就是常见的那类循环广告/宣传片，直接从直播清单里剔掉。
     up = playlist.upper()
     loop = ("#EXT-X-ENDLIST" in playlist) or ("PLAYLIST-TYPE:VOD" in up)
@@ -188,6 +190,15 @@ def url_height(url):
         if re.search(pat, low):
             return h
     return 0
+
+
+def is_v6(url):
+    """IPv6 线路：国内运营商直连，速度快，但需要家里有 IPv6"""
+    try:
+        host = urlparse(url).hostname or ""
+    except Exception:
+        return False
+    return ":" in host   # IPv6 字面量里一定带冒号，IPv4 不会
 
 
 def name_height(name):
@@ -267,9 +278,9 @@ def main():
                     info[futs[f]] = r
 
     trust = trusted_urls()
-    log("国内已测速线路 %d 条（这些不受海外探测结果影响，一律保留并排最前）" % len(trust))
+    log("上游已测速线路 %d 条（这些不受探测结果影响，一律保留并排最前）" % len(trust))
 
-    # 组装：伪直播/循环广告文件、广告类频道名一律剔除
+    # 组装：可用的排前面；伪直播/循环广告文件一律剔除
     JUNK_NAME = ("测试", "试看", "广告", "推广", "demo", "test", "促销", "福利")
     per = {}
     ok_total = 0
@@ -283,9 +294,13 @@ def main():
         if any(k in n.lower() for k in JUNK_NAME):
             continue
         hh = max(h, name_height(n), url_height(u))
-        d = per.setdefault(n, {"group": g, "trust": [], "ok": [], "bad": []})
+        d = per.setdefault(n, {"group": g, "trust": [], "ok": [], "bad": [], "v6": []})
+        if is_v6(u):
+            # IPv6 线路无法在海外探测，单独归档，不影响 IPv4 清单
+            d["v6"].append((u, hh, kbps))
+            continue
         if u in trust or u.split("?")[0] in trust:
-            # 国内已测速：海外探测不可信，直接收下；测到的画质/速度只用于组内排序
+            # 上游已测速：探测结果不可信，直接收下；只用于组内排序
             d["trust"].append((u, hh, kbps))
             ok_total += 1
         elif ok:
@@ -294,7 +309,7 @@ def main():
         else:
             d["bad"].append((u, hh, kbps))
 
-    chan = {}
+    chan, chan6 = {}, {}
     for n, d in per.items():
         def score(x):
             return (-x[1], -x[2])
@@ -303,63 +318,77 @@ def main():
         good = tl[:MAX_PER_CHANNEL]
         if len(good) < MAX_PER_CHANNEL:
             good += gl[:MAX_PER_CHANNEL - len(good)]
-        # 有可用线路就只用可用的；一个都没有的，留 2 条原线路兜底
+        # 有实测可用的就只用可用的；一个都没测通的，留 2 条原线路兜底
         spare = [] if good else sorted(
             d["bad"], key=lambda x: (0 if x[0] in trust else 1, -x[1], -x[2]))[:2]
         urls = good + spare
         if urls:
             chan[n] = {"group": d["group"], "urls": urls}
+        v6 = sorted(d["v6"], key=score)[:MAX_PER_CHANNEL]
+        if v6:
+            chan6[n] = {"group": d["group"], "urls": v6}
 
     log("可用线路 %d 条，剔除伪直播/循环文件 %d 条，共 %d 个频道"
         % (ok_total, loop_total, len(chan)))
 
-    order = {}
-    for i, g in enumerate(groups):
-        order.setdefault(g["name"], i)
-
-    out_groups = {}
-    for n, d in chan.items():
-        out_groups.setdefault(d["group"], []).append(n)
     seen = {}
     for i, (n, u, g) in enumerate(pairs):
         seen.setdefault(n, i)
-    for g in out_groups:
-        out_groups[g].sort(key=lambda n: seen.get(n, 9999))
-    gnames = [g["name"] for g in groups]
-    for g in out_groups:
-        if g not in gnames:
-            gnames.append(g)
 
-    def ordered_groups():
-        seq = []
-        for x in GROUP_ORDER + gnames:
-            if x in out_groups and x not in seq:
-                seq.append(x)
-        return seq
+    def build_groups(table):
+        og = {}
+        for n, d in table.items():
+            og.setdefault(d["group"], []).append(n)
+        for g in og:
+            og[g].sort(key=lambda n: seen.get(n, 9999))
+        names = [g["name"] for g in groups]
+        for g in og:
+            if g not in names:
+                names.append(g)
+        return og, names
 
-    def pack(only=None, min_height=0):
-        res = []
-        for gname in ordered_groups():
-            if only and gname not in only:
-                continue
-            items = []
-            for n in out_groups[gname]:
-                urls, seenu = [], set()
-                for u, h, _ in chan[n]["urls"]:
-                    if h >= min_height and u not in seenu:
-                        seenu.add(u)
-                        urls.append(u)
-                if urls:
-                    items.append((n, urls))
-            if items:
-                res.append({"name": gname, "items": items})
-        return res
+    def make_pack(table):
+        og, names = build_groups(table)
+
+        def ordered_groups():
+            seq = []
+            for x in GROUP_ORDER + names:
+                if x in og and x not in seq:
+                    seq.append(x)
+            return seq
+
+        def pack(only=None, min_height=0):
+            res = []
+            for gname in ordered_groups():
+                if only and gname not in only:
+                    continue
+                items = []
+                for n in og[gname]:
+                    urls, seenu = [], set()
+                    for u, h, _ in table[n]["urls"]:
+                        if h >= min_height and u not in seenu:
+                            seenu.add(u)
+                            urls.append(u)
+                    if urls:
+                        items.append((n, urls))
+                if items:
+                    res.append({"name": gname, "items": items})
+            return res
+
+        return pack
+
+    pack = make_pack(chan)
 
     full = pack()
     write_txt(os.path.join(OUT, "live.txt"), full)
     write_txt(os.path.join(OUT, "live_top.txt"), pack(only={"央视频道", "卫视频道"}))
     hd = pack(min_height=1080)
     write_txt(os.path.join(OUT, "live_hd.txt"), hd)
+
+    # IPv6 版（国内运营商直连，家里有 IPv6 才用）
+    pack6 = make_pack(chan6)
+    write_txt(os.path.join(OUT, "live_v6.txt"), pack6())
+    write_txt(os.path.join(OUT, "live_v6_top.txt"), pack6(only={"央视频道", "卫视频道"}))
 
     # m3u：tvg-id 用频道名，Guovin 的 EPG id 就是“CCTV-1 / 湖南卫视”这种写法
     m3u = ['#EXTM3U x-tvg-url="%s"' % EPG_URL]
@@ -374,14 +403,15 @@ def main():
 
     n_url = sum(len(x[1]) for g in full for x in g["items"])
     hd_chan = sum(len(g["items"]) for g in hd)
-    log("完成：%d 个频道 / %d 条线路；高清(1080p+)频道 %d 个" % (len(chan), n_url, hd_chan))
+    log("完成：%d 个频道 / %d 条线路；高清(1080p+)频道 %d 个；IPv6 频道 %d 个"
+        % (len(chan), n_url, hd_chan, len(chan6)))
 
     stats = {
         "channels": len(chan),
         "urls": n_url,
         "hd_channels": hd_chan,
         "loop_dropped": loop_total,
-        "trust_lines": len(trust),
+        "v6_channels": len(chan6),
         "groups": {g["name"]: len(g["items"]) for g in full},
         "quality": {
             "4K": sum(1 for d in chan.values() for x in d["urls"] if x[1] >= 2000),
