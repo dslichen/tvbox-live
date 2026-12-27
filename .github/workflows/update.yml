@@ -1,0 +1,51 @@
+name: 自动更新直播源
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'output/**'         # 机器人自己提交结果时不重复触发
+  schedule:
+    # 每 3 小时跑一次（UTC 时间，对应北京时间 3、6、9…24 点）
+    - cron: '0 */3 * * *'
+  workflow_dispatch:        # 也可以在 Actions 页面手动点一下立即更新
+
+permissions:
+  contents: write           # 允许把生成结果提交回仓库
+
+concurrency:
+  group: update-live
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      INCLUDE_IPV6: "0"      # 改成 1 则保留 IPv6 源（家里有 IPv6 再开）
+      MAX_PER_CHANNEL: "4"   # 每个频道最多保留几条备选线路
+      CHECK_TIMEOUT: "6"     # 单条线路探测超时（秒）
+      CHECK_WORKERS: "80"    # 并发探测线程数
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 采集 + 校验 + 生成
+        run: python scripts/build.py
+
+      - name: 提交更新结果
+        run: |
+          git config user.name "live-source-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add output
+          if git diff --cached --quiet; then
+            echo "内容没有变化，跳过提交"
+          else
+            git commit -m "chore: 自动更新直播源 $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+            git push
+          fi
