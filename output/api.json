@@ -1,0 +1,21 @@
+{
+  "name": "自建直播源",
+  "lives": [
+    {
+      "name": "央视卫视精选",
+      "url": "https://raw.githubusercontent.com/dslichen/tvbox-live/main/output/live_top.txt",
+      "playerType": 1,
+      "timeout": 8000,
+      "epg": "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/epg/epg.xml"
+    },
+    {
+      "name": "全量直播源",
+      "url": "https://raw.githubusercontent.com/dslichen/tvbox-live/main/output/live.txt",
+      "playerType": 1,
+      "timeout": 8000,
+      "epg": "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/epg/epg.xml"
+    }
+  ],
+  "sites": [],
+  "parses": []
+}
