@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 40
     env:
       INCLUDE_IPV6: "1"      # 保留 IPv6 源（单独产出 live_v6*.txt，不影响 IPv4 清单）
-      MAX_PER_CHANNEL: "3"   # 每个频道最多保留几条备选线路
+      MAX_PER_CHANNEL: "6"   # 每个频道最多保留几条备选线路（多留几条方便切换）
       CHECK_TIMEOUT: "6"     # 单条线路探测超时（秒）
       CHECK_WORKERS: "80"    # 采集阶段的并发探测线程数
       PROBE_WORKERS: "60"    # 测速阶段的并发线程数

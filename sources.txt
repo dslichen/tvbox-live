@@ -5,6 +5,9 @@
 #   # 开头为注释，自己可以随时增删
 # ============================================================
 
+# —— IPv6 专用源放最前，保证采集阶段每台上限之内不会把它挤掉（家里有 IPv6 最快）——
+https://raw.githubusercontent.com/fanmingming/live/main/tv/m3u/ipv6.m3u | trust
+
 # —— 上游已自带检测、更新频繁的源（免探测）——
 https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u | trust
 
@@ -14,6 +17,3 @@ https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.txt
 https://raw.githubusercontent.com/zbefine/iptv/main/iptv.m3u
 https://raw.githubusercontent.com/ssili126/tv/main/itvlist.txt
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/cn.m3u
-
-# —— IPv6 专用源（运营商直连，家里有 IPv6 最快；由 INCLUDE_IPV6 控制是否保留）——
-https://raw.githubusercontent.com/fanmingming/live/main/tv/m3u/ipv6.m3u | trust
