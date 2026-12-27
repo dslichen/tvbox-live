@@ -1,19 +1,24 @@
 # ============================================================
 # 采集来源列表（一行一个）
 #   URL              先抓取再探测连通性，只有通的线路才保留
-#   URL | trust      免探测，直接保留（上游项目已在国内做过测速）
+#   URL | trust      免探测，直接保留（上游已在国内做过测速）
 #   # 开头为注释，自己可以随时增删
+# 同内容的镜像行是冗余备份：raw 接口报 503 时靠它兜底，重复线路会自动去重
 # ============================================================
 
 # —— 上游已自带检测、更新频繁的源（免探测）——
 https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u | trust
+https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/result.m3u | trust
+https://gh-proxy.com/https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u | trust
 
 # —— 聚合列表（逐个探测）——
 https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u
 https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.txt
 https://raw.githubusercontent.com/zbefine/iptv/main/iptv.m3u
+https://cdn.jsdelivr.net/gh/zbefine/iptv@main/iptv.m3u
 https://raw.githubusercontent.com/ssili126/tv/main/itvlist.txt
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/cn.m3u
+https://cdn.jsdelivr.net/gh/iptv-org/iptv@master/streams/cn.m3u
 
 # —— IPv6 专用源（默认不启用，需要把 workflows 里的 INCLUDE_IPV6 设为 1）——
 # https://raw.githubusercontent.com/fanmingming/live/main/tv/m3u/ipv6.m3u | trust
