@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """
 直播源二次加工：实测每条线路（能否播放 / 分辨率 / 下载速度），
-按「画质优先、速度次之」排序，并额外产出高清版与带 tvg-id 的 m3u。
+按「国内已测速线路 > 画质 > 速度」排序，并额外产出高清版与带 tvg-id 的 m3u。
 
 输入 output/live.txt（由 build.py 生成），输出：
   output/live.txt       重排后的全量源
-  output/live_top.txt   央视 + 卫视（画质/速度最好的线路排在前面）
+  output/live_top.txt   央视 + 卫视
   output/live_hd.txt    只保留 1080p 及以上画质的线路
   output/live.m3u       带 tvg-id / tvg-name / EPG，节目单能对上
 """
@@ -33,11 +33,34 @@ SPEED_TIMEOUT = float(os.getenv("SPEED_TIMEOUT", "8"))
 WORKERS = int(os.getenv("PROBE_WORKERS", "60"))
 MAX_PER_CHANNEL = int(os.getenv("MAX_PER_CHANNEL", "3"))
 SAMPLE_BYTES = int(os.getenv("SAMPLE_BYTES", str(400 * 1024)))
+TRUST_URL = os.getenv("TRUST_URL", "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u")
 EPG_URL = os.getenv("EPG_URL", "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/epg/epg.xml")
 
 UNCHECK_SCHEMES = ("rtmp", "rtmps", "rtsp", "p3p", "udp", "rtp", "mms", "mmsh")
 GROUP_ORDER = ["央视频道", "卫视频道", "地方频道", "港澳台", "体育", "少儿",
                "影视", "纪录片", "新闻", "音乐", "其他频道"]
+
+
+def trusted_urls():
+    """上游在国内已测速的源（Guovin），这些线路优先排前面"""
+    for u in [TRUST_URL,
+              TRUST_URL.replace("raw.githubusercontent.com/Guovin/iptv-api/gd/",
+                                "cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/")]:
+        try:
+            _, _, data = http_get(u, 25)
+            txt = data.decode("utf-8", "ignore")
+            urls = set()
+            for l in txt.splitlines():
+                l = l.strip()
+                if not l or l.startswith("#") or "://" not in l:
+                    continue
+                l = l.split(",")[-1].strip()
+                urls.add(l)
+                urls.add(l.split("?")[0])   # 忽略 token 类参数，兼容去重后的写法
+            return urls
+        except Exception:
+            continue
+    return set()
 
 
 def log(m):
@@ -77,53 +100,78 @@ def best_variant(playlist):
     return height, uri
 
 
-def probe(url):
-    """返回 (可播, kbps, 高度)"""
+def playlist_meta(playlist):
+    """判断 m3u8 是直播还是“循环播放的点播/广告文件”
+    返回 (总时长秒, 分片数, 是否伪直播)"""
+    total, n = 0.0, 0
+    for line in playlist.splitlines():
+        line = line.strip()
+        if line.startswith("#EXTINF"):
+            m = re.search(r"#EXTINF:\s*([\d.]+)", line)
+            if m:
+                total += float(m.group(1))
+        elif line and not line.startswith("#"):
+            n += 1
+    # 真直播是滑动窗口（没有 ENDLIST）；带 ENDLIST / VOD 标记的是“一整段文件循环播”，
+    # 也就是常见的那类循环广告/宣传片，直接从直播清单里剔掉。
+    up = playlist.upper()
+    loop = ("#EXT-X-ENDLIST" in playlist) or ("PLAYLIST-TYPE:VOD" in up)
+    return total, n, loop
+
+
+def probe(url, tmo=None):
+    """返回 (可播, kbps, 高度, 是否伪直播/循环点播)"""
+    PT = tmo or PROBE_TIMEOUT
     scheme = urlparse(url).scheme.lower()
     if scheme in UNCHECK_SCHEMES:
-        return True, 0, 0
+        return True, 0, 0, False
     if scheme not in ("http", "https"):
-        return False, 0, 0
+        return False, 0, 0, False
     try:
-        status, ctype, data = http_get(url, PROBE_TIMEOUT, 512 * 1024)
+        status, ctype, data = http_get(url, PT, 512 * 1024)
     except (URLError, HTTPError, socket.timeout, TimeoutError, OSError, ValueError):
-        return False, 0, 0
+        return False, 0, 0, False
     except Exception:
-        return False, 0, 0
+        return False, 0, 0, False
     if status not in (200, 206) or not data:
-        return False, 0, 0
+        return False, 0, 0, False
 
     if data.lstrip().startswith(b"#EXTM3U"):
         playlist = data.decode("utf-8", "ignore")
         height, variant = best_variant(playlist)
         target = playlist
+        if not variant:
+            _, _, loop = playlist_meta(playlist)
+        else:
+            loop = False
         if variant:
             try:
-                st2, _, vd = http_get(urljoin(url, variant), PROBE_TIMEOUT)
+                st2, _, vd = http_get(urljoin(url, variant), PT)
                 if st2 == 200 and vd:
                     target = vd.decode("utf-8", "ignore")
+                    _, _, loop = playlist_meta(target)
             except Exception:
                 pass
         seg = first_segment(target)
         if not seg:
-            return True, 0, height
+            return True, 0, height, loop
         seg_url = urljoin(url if not variant else urljoin(url, variant), seg)
         try:
             t0 = time.time()
             st3, _, chunk = http_get(seg_url, SPEED_TIMEOUT, SAMPLE_BYTES)
             dt = max(time.time() - t0, 0.05)
             if st3 not in (200, 206) or not chunk:
-                return False, 0, height
+                return False, 0, height, loop
             kbps = len(chunk) * 8 / dt / 1000
             if len(chunk) < 4096 and kbps < 50:
-                return False, 0, height
-            return True, round(kbps, 1), height
+                return False, 0, height, loop
+            return True, round(kbps, 1), height, loop
         except Exception:
-            return False, 0, height
+            return False, 0, height, loop
 
     # 直连 ts / flv 等
-    kbps = len(data) * 8 / PROBE_TIMEOUT / 1000
-    return True, round(kbps, 1), 0
+    kbps = len(data) * 8 / PT / 1000
+    return True, round(kbps, 1), 0, False
 
 
 NAME_QUALITY = [("8K", 4320), ("4K", 2160), ("2160", 2160), ("1080", 1080),
@@ -190,7 +238,7 @@ def main():
     pairs = [(n, u, g["name"]) for g in groups for (n, u, _) in g["items"]]
     log("待实测线路 %d 条" % len(pairs))
 
-    info = {}   # url -> (ok, kbps, height)
+    info = {}   # url -> (ok, kbps, height, loop)
     done = 0
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         futs = {ex.submit(probe, u): u for _, u, _ in pairs}
@@ -199,19 +247,48 @@ def main():
             try:
                 info[futs[f]] = f.result()
             except Exception:
-                info[futs[f]] = (False, 0, 0)
+                info[futs[f]] = (False, 0, 0, False)
             if done % 200 == 0:
                 ok = sum(1 for v in info.values() if v[0])
                 log("  实测进度 %d/%d，可用 %d" % (done, len(pairs), ok))
 
-    # 组装：可用的排前面，实测失败的只留 1~2 条做兜底，避免整台消失
+    # 第二轮：第一轮失败的重试一次（超时放宽），减少“误杀”
+    retry = [u for _, u, _ in pairs if not info.get(u, (False,))[0]]
+    if retry:
+        log("第二轮复测 %d 条..." % len(retry))
+        with ThreadPoolExecutor(max_workers=WORKERS) as ex:
+            futs = {ex.submit(probe, u, PROBE_TIMEOUT * 1.6): u for u in retry}
+            for f in as_completed(futs):
+                try:
+                    r = f.result()
+                except Exception:
+                    continue
+                if r[0]:
+                    info[futs[f]] = r
+
+    trust = trusted_urls()
+    log("国内已测速线路 %d 条（这些不受海外探测结果影响，一律保留并排最前）" % len(trust))
+
+    # 组装：伪直播/循环广告文件、广告类频道名一律剔除
+    JUNK_NAME = ("测试", "试看", "广告", "推广", "demo", "test", "促销", "福利")
     per = {}
     ok_total = 0
+    loop_total = 0
     for n, u, g in pairs:
-        ok, kbps, h = info.get(u, (False, 0, 0))
+        ok, kbps, h = info.get(u, (False, 0, 0))[:3]
+        loop = info.get(u, (False, 0, 0, False))[3]
+        if loop:
+            loop_total += 1
+            continue
+        if any(k in n.lower() for k in JUNK_NAME):
+            continue
         hh = max(h, name_height(n), url_height(u))
-        d = per.setdefault(n, {"group": g, "ok": [], "bad": []})
-        if ok:
+        d = per.setdefault(n, {"group": g, "trust": [], "ok": [], "bad": []})
+        if u in trust or u.split("?")[0] in trust:
+            # 国内已测速：海外探测不可信，直接收下；测到的画质/速度只用于组内排序
+            d["trust"].append((u, hh, kbps))
+            ok_total += 1
+        elif ok:
             d["ok"].append((u, hh, kbps))
             ok_total += 1
         else:
@@ -219,14 +296,22 @@ def main():
 
     chan = {}
     for n, d in per.items():
-        good = sorted(d["ok"], key=lambda x: (-x[1], -x[2]))[:MAX_PER_CHANNEL]
-        # 有实测可用的就只用可用的；一个都没测通的，留 2 条原线路兜底
-        spare = [] if good else sorted(d["bad"], key=lambda x: -x[1])[:2]
+        def score(x):
+            return (-x[1], -x[2])
+        tl = sorted(d["trust"], key=score)[:MAX_PER_CHANNEL]
+        gl = sorted(d["ok"], key=score)[:MAX_PER_CHANNEL]
+        good = tl[:MAX_PER_CHANNEL]
+        if len(good) < MAX_PER_CHANNEL:
+            good += gl[:MAX_PER_CHANNEL - len(good)]
+        # 有可用线路就只用可用的；一个都没有的，留 2 条原线路兜底
+        spare = [] if good else sorted(
+            d["bad"], key=lambda x: (0 if x[0] in trust else 1, -x[1], -x[2]))[:2]
         urls = good + spare
         if urls:
             chan[n] = {"group": d["group"], "urls": urls}
 
-    log("实测可用线路 %d 条，保留兜底线路后共 %d 个频道" % (ok_total, len(chan)))
+    log("可用线路 %d 条，剔除伪直播/循环文件 %d 条，共 %d 个频道"
+        % (ok_total, loop_total, len(chan)))
 
     order = {}
     for i, g in enumerate(groups):
@@ -295,6 +380,8 @@ def main():
         "channels": len(chan),
         "urls": n_url,
         "hd_channels": hd_chan,
+        "loop_dropped": loop_total,
+        "trust_lines": len(trust),
         "groups": {g["name"]: len(g["items"]) for g in full},
         "quality": {
             "4K": sum(1 for d in chan.values() for x in d["urls"] if x[1] >= 2000),
