@@ -444,7 +444,7 @@ def main():
         final = {n: v["urls"] for n, v in channels.items()}
 
     # 软去重 + 排序 + 每频道限流
-    ordered = []生涯
+    ordered = []
     for name, urls in final.items():
         seen, keep = set(), []
         for u in urls:
