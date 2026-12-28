@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """收尾处理：
 1) 台名归一：CCTV-1综合 / CCTV-5体育 → CCTV-1 / CCTV-5（对上节目单 EPG 的 id）
-2) 同名频道合并成一台，IPv6 线在前、IPv4 在后（换线即回退）
-3) 央视频道瘦身：国内 IP 线路优先，海外中转线路每台最多留 1 条
+2) 同名频道合并成一台
+3) 央视/卫视按运营商排序：电信/联通打头（公网可播），移动公网口常放广告排后，海外留 1 条兜底
 """
 import json
 import re
@@ -24,7 +24,8 @@ def norm(n):
     return m.group(1) if m else n
 
 
-def is_cn_hosts(urls):
+def probe_hosts(urls):
+    """返回 (国内IP集合, 移动线路集合)：移动公网单播只会播广告，故排到后面"""
     hosts = {}
     for u in urls:
         h = urlparse(u).hostname
@@ -36,21 +37,25 @@ def is_cn_hosts(urls):
             continue
         hosts.setdefault(ip, []).append(u)
     ips = sorted(hosts)
-    cn = set()
+    cn, mob = set(), set()
     for i in range(0, len(ips), 100):
         try:
             req = urllib.request.Request(
-                "http://ip-api.com/batch?fields=query,countryCode",
+                "http://ip-api.com/batch?fields=query,countryCode,isp,org",
                 data=json.dumps(ips[i:i + 100]).encode(),
                 headers={"Content-Type": "application/json", "User-Agent": UA})
             res = json.loads(urllib.request.urlopen(req, timeout=20).read().decode())
         except Exception:
             continue
         for it in res:
+            q = it.get("query")
             if it.get("countryCode") == "CN":
-                cn.update(hosts.get(it.get("query"), []))
+                cn.update(hosts.get(q, []))
+            txt = (it.get("isp") or "") + " " + (it.get("org") or "")
+            if "Mobile" in txt or "移动" in txt:
+                mob.update(hosts.get(q, []))
         time.sleep(1.6)
-    return cn
+    return cn, mob
 
 
 def parse(path):
@@ -78,7 +83,7 @@ def fix(path):
     if not groups:
         return
     cctv_urls = [u for g in groups if g["name"] in ("央视频道", "卫视频道") for _, u in g["items"]]
-    cn = is_cn_hosts(cctv_urls) if cctv_urls else set()
+    cn, mob = probe_hosts(cctv_urls) if cctv_urls else (set(), set())
 
     out, seen = [], set()
     for g in groups:
@@ -98,11 +103,17 @@ def fix(path):
             us = mp[n]
             us.sort(key=lambda x: 0 if "[" in x else 1)      # IPv6 优先
             if g["name"] in ("央视频道", "卫视频道"):
-                v6 = [x for x in us if "[" in x][:1]          # IPv6 全家宽最快，留 1 条打头
+                clean = [x for x in us if "/SNM/" not in x and "ucdn.sd.chinamobile.com" not in x]
+                if clean:
+                    us = clean
+                v6 = [x for x in us if "[" in x][:1]           # IPv6 留 1 条
                 rest = [x for x in us if x not in v6]
-                incn = [x for x in rest if x in cn]
+                fixed = [x for x in rest if x in cn and x not in mob]   # 电信 / 联通 / 广电
+                mv = [x for x in rest if x in mob]                      # 移动公网口：常播广告，排后
                 out_cn = [x for x in rest if x not in cn]
-                us = v6 + incn[:3] + out_cn[:1]
+                us = fixed[:3] + v6 + mv[:1] + out_cn[:1]
+                if not us:
+                    us = rest[:2]
             for u in us:
                 out.append(n + "," + u)
     open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")

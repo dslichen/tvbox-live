@@ -50,7 +50,7 @@ jobs:
       - name: 追加省级运营商单播源（山东联通/电信/移动 + 国内电视台）
         run: python scripts/extras.py output/live_top.txt output/live_mix_top.txt
 
-      - name: 台名归一 + 同名合并 + 央视国内IP优先
+      - name: 台名归一 + 同名合并 + 电信联通优先/移动靠后（去广告台）
         run: |
           python scripts/fixname.py \
             output/live_top.txt output/live.txt output/live_hd.txt \
@@ -71,6 +71,13 @@ jobs:
             rm -f output/epg.xml
           done
           test -s output/epg.xml || echo "EPG 下载失败，保留上一次的节目单"
+
+      - name: 给央视加中文台名 + 节目单别名
+        run: |
+          python scripts/nice.py \
+            output/live_top.txt output/live.txt output/live_hd.txt \
+            output/live_mix.txt output/live_mix_top.txt \
+            output/live_v6.txt output/live_v6_top.txt output/live_isp.txt
 
       - name: 提交更新结果
         run: |

@@ -4,7 +4,7 @@
 1) 抓取 imDazui 里的「山东联通/山东电信/山东移动/国内电视台」m3u，只留 http(s) 的 m3u8/ts 线路
 2) 台名归一（CCTV1→CCTV-1），只取央视 + 卫视
 3) 单独产出 output/live_isp.txt，并把线路插到 live_top.txt / live_mix_top.txt 对应频道的最前面
-   （运营商单播在国内家宽上最快，实测探测跑不到的地方也能用）
+   移动魔百和 /SNM/ 这类需要授权的新路在公网只会播广告，一律丢弃
 """
 import re
 import sys
@@ -45,6 +45,10 @@ def parse_m3u(text):
             continue
         elif line.startswith("http") or line.startswith("rtmp"):
             if name and line.startswith("http"):
+                # 移动魔百和的 /SNM/ 线路在公网访问只会播广告垫片，直接不要
+                if "/SNM/" in line or "ucdn.sd.chinamobile.com" in line:
+                    name = None
+                    continue
                 out.append((name, line))
             name = None
     return out
