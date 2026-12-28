@@ -46,8 +46,8 @@ jobs:
       - name: 实测画质与速度 + 重排 + 生成高清版/EPG版/IPv6版
         run: python scripts/rank.py
 
-      - name: 国内 IP 线路排到最前（海外中转排后）
-        run: python scripts/cn_rank.py
+      - name: 台名归一 + 合并（IPv6 排前、IPv4 兜底）
+        run: python scripts/fixname.py output/live_mix.txt output/live_mix_top.txt output/live_v6.txt output/live_v6_top.txt
 
       - name: 提交更新结果
         run: |
