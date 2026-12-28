@@ -50,7 +50,7 @@ jobs:
       - name: 追加省级运营商单播源（山东联通/电信/移动 + 国内电视台）
         run: python scripts/extras.py output/live_top.txt output/live_mix_top.txt
 
-      - name: 台名归一 + 同名合并 + 去广告（联通>电信>公网>移动）
+      - name: 台名归一 + 同名合并 + 央视国内IP优先
         run: |
           python scripts/fixname.py \
             output/live_top.txt output/live.txt output/live_hd.txt \
@@ -75,6 +75,13 @@ jobs:
       - name: 给央视加中文台名 + 节目单别名
         run: |
           python scripts/nice.py \
+            output/live_top.txt output/live.txt output/live_hd.txt \
+            output/live_mix.txt output/live_mix_top.txt \
+            output/live_v6.txt output/live_v6_top.txt output/live_isp.txt
+
+      - name: 央视/卫视换成广电 GITV 公网 CDN（去广告垫片）
+        run: |
+          python scripts/gitv.py \
             output/live_top.txt output/live.txt output/live_hd.txt \
             output/live_mix.txt output/live_mix_top.txt \
             output/live_v6.txt output/live_v6_top.txt output/live_isp.txt
