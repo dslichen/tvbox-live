@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-28 04:28 (UTC)",
-  "channels": 908,
-  "urls": 1985,
+  "generated_at": "2026-12-28 04:50 (UTC)",
+  "channels": 905,
+  "urls": 1982,
   "fallback": false,
   "groups": {
     "央视频道": 35,
     "卫视频道": 49,
-    "地方频道": 459,
+    "地方频道": 456,
     "港澳台": 16,
     "体育": 15,
     "少儿": 23,
@@ -16,13 +16,13 @@
     "音乐": 4,
     "其他频道": 147
   },
-  "hd_channels": 134,
+  "hd_channels": 132,
   "loop_dropped": 17,
   "v6_channels": 84,
-  "cn_lines": 706,
+  "cn_lines": 703,
   "quality": {
     "4K": 19,
-    "1080p": 297,
+    "1080p": 294,
     "720p及以下": 1669
   }
 }
