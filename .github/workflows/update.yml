@@ -28,7 +28,8 @@ jobs:
       CHECK_WORKERS: "80"    # 采集阶段的并发探测线程数
       PROBE_WORKERS: "60"    # 测速阶段的并发线程数
       SAMPLE_BYTES: "409600" # 测速时每条线路采样多少字节
-      EPG_URL: "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/epg/epg.xml"
+      EPG_URL: "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/epg.xml"   # 对外节目单（本仓库自带）
+      EPG_SOURCE: "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/epg/epg.xml"  # 节目单上游
     steps:
       - name: 拉取仓库
         uses: actions/checkout@v4
@@ -46,11 +47,27 @@ jobs:
       - name: 实测画质与速度 + 重排 + 生成高清版/EPG版/IPv6版
         run: python scripts/rank.py
 
-      - name: 台名归一 + 合并（IPv6 排前、IPv4 兜底）
-        run: python scripts/fixname.py output/live_mix.txt output/live_mix_top.txt output/live_v6.txt output/live_v6_top.txt
+      - name: 台名归一 + 同名合并 + 央视国内IP优先
+        run: |
+          python scripts/fixname.py \
+            output/live_top.txt output/live.txt output/live_hd.txt \
+            output/live_mix.txt output/live_mix_top.txt \
+            output/live_v6.txt output/live_v6_top.txt
 
-      - name: 生成自家 IPTV 专属清单（有 data/local.m3u 才生效）
-        run: python scripts/local_list.py
+      - name: 下载节目单(EPG)到仓库
+        run: |
+          mkdir -p output
+          for u in "$EPG_SOURCE" \
+                   "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/epg/epg.xml" \
+                   "https://gh-proxy.com/$EPG_SOURCE"; do
+            if curl -fsSL --max-time 90 "$u" -o output/epg.xml && [ -s output/epg.xml ] \
+               && grep -q "<tv" output/epg.xml; then
+              echo "EPG 已从 $u 下载：$(wc -c < output/epg.xml) 字节"
+              break
+            fi
+            rm -f output/epg.xml
+          done
+          test -s output/epg.xml || echo "EPG 下载失败，保留上一次的节目单"
 
       - name: 提交更新结果
         run: |

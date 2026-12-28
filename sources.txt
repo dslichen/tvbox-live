@@ -1,7 +1,7 @@
 # ============================================================
 # 采集来源列表（一行一个）
 #   URL              先抓取再探测连通性，只有通的线路才保留
-#   URL | trust      免探测，直接保留（上游项目已做过测速）
+#   URL | trust      免探测，直接保留（上游项目已在国内做过测速）
 #   # 开头为注释，自己可以随时增删
 # ============================================================
 
@@ -17,3 +17,7 @@ https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.txt
 https://raw.githubusercontent.com/zbefine/iptv/main/iptv.m3u
 https://raw.githubusercontent.com/ssili126/tv/main/itvlist.txt
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/cn.m3u
+https://raw.githubusercontent.com/imDazui/Tvlist-awesome-m3u-m3u8/master/m3u/%E5%9B%BD%E5%86%85%E7%94%B5%E8%A7%86%E5%8F%B0202509.m3u | trust
+https://raw.githubusercontent.com/imDazui/Tvlist-awesome-m3u-m3u8/master/m3u/%E5%B1%B1%E4%B8%9C%E8%81%94%E9%80%9A.m3u | trust
+https://raw.githubusercontent.com/imDazui/Tvlist-awesome-m3u-m3u8/master/m3u/%E5%B1%B1%E4%B8%9C%E7%94%B5%E4%BF%A12025.m3u | trust
+https://raw.githubusercontent.com/imDazui/Tvlist-awesome-m3u-m3u8/master/m3u/%E5%B1%B1%E4%B8%9C%E7%A7%BB%E5%8A%A8.m3u | trust
