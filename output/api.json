@@ -3,7 +3,7 @@
   "lives": [
     {
       "name": "央视卫视-精选",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_mix_top.txt",
+      "url": "https://gh-proxy.com/https://raw.githubusercontent.com/dslichen/tvbox-live/main/output/live_mix_top.txt",
       "playerType": 1,
       "timeout": 15000,
       "epg": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/epg.xml",
@@ -11,22 +11,15 @@
     },
     {
       "name": "央视卫视-精选(备用)",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_top.txt",
+      "url": "https://gh-proxy.com/https://raw.githubusercontent.com/dslichen/tvbox-live/main/output/live_top.txt",
       "playerType": 1,
       "timeout": 15000,
       "epg": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/epg.xml",
       "ua": "okhttp/3.15"
     },
     {
-      "name": "③ 央视卫视-运营商纯净(山东最快)",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_isp.txt",
-      "playerType": 1,
-      "timeout": 15000,
-      "epg": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/epg.xml"
-    },
-    {
       "name": "高清优先-1080P+",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_hd.txt",
+      "url": "https://gh-proxy.com/https://raw.githubusercontent.com/dslichen/tvbox-live/main/output/live_hd.txt",
       "playerType": 1,
       "timeout": 15000,
       "epg": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/epg.xml",
@@ -34,23 +27,7 @@
     },
     {
       "name": "全量频道",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live.txt",
-      "playerType": 1,
-      "timeout": 15000,
-      "epg": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/epg.xml",
-      "ua": "okhttp/3.15"
-    },
-    {
-      "name": "IPv6-央视卫视(需IPv6)",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_v6_top.txt",
-      "playerType": 1,
-      "timeout": 15000,
-      "epg": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/epg.xml",
-      "ua": "okhttp/3.15"
-    },
-    {
-      "name": "IPv6-全部(需IPv6)",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_v6.txt",
+      "url": "https://gh-proxy.com/https://raw.githubusercontent.com/dslichen/tvbox-live/main/output/live.txt",
       "playerType": 1,
       "timeout": 15000,
       "epg": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/epg.xml",
