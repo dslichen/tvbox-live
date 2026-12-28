@@ -77,7 +77,7 @@ def fix(path):
     groups = parse(path)
     if not groups:
         return
-    cctv_urls = [u for g in groups if g["name"] == "央视频道" for _, u in g["items"]]
+    cctv_urls = [u for g in groups if g["name"] in ("央视频道", "卫视频道") for _, u in g["items"]]
     cn = is_cn_hosts(cctv_urls) if cctv_urls else set()
 
     out, seen = [], set()
@@ -97,10 +97,12 @@ def fix(path):
         for n in order:
             us = mp[n]
             us.sort(key=lambda x: 0 if "[" in x else 1)      # IPv6 优先
-            if g["name"] == "央视频道":
-                incn = [x for x in us if x in cn]
-                out_cn = [x for x in us if x not in cn]
-                us = incn[:3] + out_cn[:1] if incn else out_cn[:2]
+            if g["name"] in ("央视频道", "卫视频道"):
+                v6 = [x for x in us if "[" in x][:1]          # IPv6 全家宽最快，留 1 条打头
+                rest = [x for x in us if x not in v6]
+                incn = [x for x in rest if x in cn]
+                out_cn = [x for x in rest if x not in cn]
+                us = v6 + incn[:3] + out_cn[:1]
             for u in us:
                 out.append(n + "," + u)
     open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")

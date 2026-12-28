@@ -47,6 +47,9 @@ jobs:
       - name: 实测画质与速度 + 重排 + 生成高清版/EPG版/IPv6版
         run: python scripts/rank.py
 
+      - name: 追加省级运营商单播源（山东联通/电信/移动 + 国内电视台）
+        run: python scripts/extras.py output/live_top.txt output/live_mix_top.txt
+
       - name: 台名归一 + 同名合并 + 央视国内IP优先
         run: |
           python scripts/fixname.py \
