@@ -2,36 +2,36 @@
   "name": "自建直播源",
   "lives": [
     {
-      "name": "央视卫视-精选",
+      "name": "① 央视卫视-混合(推荐)",
+      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_mix_top.txt",
+      "playerType": 1,
+      "timeout": 15000,
+      "epg": "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/epg/epg.xml"
+    },
+    {
+      "name": "② 全量-混合",
+      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_mix.txt",
+      "playerType": 1,
+      "timeout": 15000,
+      "epg": "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/epg/epg.xml"
+    },
+    {
+      "name": "③ 央视卫视-精选",
       "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_top.txt",
       "playerType": 1,
       "timeout": 15000,
       "epg": "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/epg/epg.xml"
     },
     {
-      "name": "高清优先-1080P+",
+      "name": "④ 高清 1080P+",
       "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_hd.txt",
       "playerType": 1,
       "timeout": 15000,
       "epg": "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/epg/epg.xml"
     },
     {
-      "name": "全量频道",
+      "name": "⑤ 全量频道",
       "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live.txt",
-      "playerType": 1,
-      "timeout": 15000,
-      "epg": "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/epg/epg.xml"
-    },
-    {
-      "name": "IPv6-央视卫视(需IPv6)",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_v6_top.txt",
-      "playerType": 1,
-      "timeout": 15000,
-      "epg": "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/epg/epg.xml"
-    },
-    {
-      "name": "IPv6-全部(需IPv6)",
-      "url": "https://cdn.jsdelivr.net/gh/dslichen/tvbox-live@main/output/live_v6.txt",
       "playerType": 1,
       "timeout": 15000,
       "epg": "https://cdn.jsdelivr.net/gh/Guovin/iptv-api@gd/output/epg/epg.xml"
