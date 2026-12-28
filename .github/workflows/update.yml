@@ -49,6 +49,9 @@ jobs:
       - name: 台名归一 + 合并（IPv6 排前、IPv4 兜底）
         run: python scripts/fixname.py output/live_mix.txt output/live_mix_top.txt output/live_v6.txt output/live_v6_top.txt
 
+      - name: 生成自家 IPTV 专属清单（有 data/local.m3u 才生效）
+        run: python scripts/local_list.py
+
       - name: 提交更新结果
         run: |
           git config user.name "live-source-bot"
