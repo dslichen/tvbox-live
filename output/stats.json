@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-28 08:05 (UTC)",
-  "channels": 1770,
-  "urls": 3271,
+  "generated_at": "2026-12-28 08:59 (UTC)",
+  "channels": 1771,
+  "urls": 3272,
   "fallback": false,
   "groups": {
     "央视频道": 39,
@@ -14,15 +14,15 @@
     "纪录片": 10,
     "新闻": 28,
     "音乐": 6,
-    "其他频道": 241
+    "其他频道": 242
   },
-  "hd_channels": 157,
+  "hd_channels": 156,
   "loop_dropped": 18,
   "v6_channels": 84,
-  "cn_lines": 1537,
+  "cn_lines": 1538,
   "quality": {
     "4K": 19,
-    "1080p": 328,
-    "720p及以下": 2924
+    "1080p": 327,
+    "720p及以下": 2926
   }
 }
