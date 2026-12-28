@@ -2,15 +2,18 @@
 # -*- coding: utf-8 -*-
 """
 直播源二次加工：实测每条线路（能否播放 / 分辨率 / 下载速度），
-按「国内已测速线路 > 画质 > 速度」排序，并额外产出高清版、IPv6 版与带 tvg-id 的 m3u。
+按「国内 IP > 上游已测速 > 实测可用」分梯队排序，
+并产出高清版、IPv6 版、以及「IPv6 优先 + IPv4 兜底」混合版。
 
 输入 output/live.txt（由 build.py 生成），输出：
-  output/live.txt        重排后的全量源
-  output/live_top.txt    央视 + 卫视
-  output/live_hd.txt     只保留 1080p 及以上画质的线路
-  output/live_v6.txt     IPv6 线路全量（家里有 IPv6 才用）
-  output/live_v6_top.txt IPv6 线路（央视 + 卫视）
-  output/live.m3u        带 tvg-id / tvg-name / EPG，节目单能对上
+  output/live.txt          重排后的全量源
+  output/live_top.txt      央视 + 卫视
+  output/live_hd.txt       只保留 1080p 及以上画质的线路
+  output/live_v6.txt       IPv6 线路全量（家里有 IPv6 才用）
+  output/live_v6_top.txt   IPv6 线路（央视 + 卫视）
+  output/live_mix.txt      IPv6 优先 + IPv4 兜底（推荐）
+  output/live_mix_top.txt  同上，仅央视 + 卫视
+  output/live.m3u          带 tvg-id / tvg-name / EPG，节目单能对上
 """
 
 import os
@@ -65,6 +68,38 @@ def trusted_urls():
     return set()
 
 
+def cn_hosts(urls):
+    """标出主机在国内（中国大陆 IP）的线路：这类线路对家里宽带通常最快"""
+    hosts = {}
+    for u in urls:
+        h = urlparse(u).hostname
+        if not h or ":" in h:
+            continue
+        try:
+            ip = socket.getaddrinfo(h, None, socket.AF_INET)[0][4][0]
+        except Exception:
+            continue
+        hosts.setdefault(ip, []).append(u)
+    ips = sorted(hosts)
+    cn = set()
+    for i in range(0, len(ips), 100):
+        chunk = ips[i:i + 100]
+        try:
+            req = Request("http://ip-api.com/batch?fields=query,countryCode",
+                          data=json.dumps(chunk).encode(),
+                          headers={"Content-Type": "application/json", "User-Agent": UA})
+            with urlopen(req, timeout=20) as r:
+                res = json.loads(r.read().decode())
+        except Exception:
+            continue
+        for it in res:
+            if it.get("countryCode") == "CN":
+                for u in hosts.get(it.get("query"), []):
+                    cn.add(u)
+        time.sleep(1.6)
+    return cn
+
+
 def log(m):
     print(m, flush=True)
 
@@ -114,8 +149,6 @@ def playlist_meta(playlist):
                 total += float(m.group(1))
         elif line and not line.startswith("#"):
             n += 1
-    # 直播流是滑动窗口（没有 ENDLIST）；带 ENDLIST / VOD 标记的是“一整段文件循环播”，
-    # 也就是常见的那类循环广告/宣传片，直接从直播清单里剔掉。
     up = playlist.upper()
     loop = ("#EXT-X-ENDLIST" in playlist) or ("PLAYLIST-TYPE:VOD" in up)
     return total, n, loop
@@ -193,12 +226,12 @@ def url_height(url):
 
 
 def is_v6(url):
-    """IPv6 线路：国内运营商直连，速度快，但需要家里有 IPv6"""
+    """IPv6 线路：运营商直连，速度快，但需要家里有 IPv6"""
     try:
         host = urlparse(url).hostname or ""
     except Exception:
         return False
-    return ":" in host   # IPv6 字面量里一定带冒号，IPv4 不会
+    return ":" in host
 
 
 def name_height(name):
@@ -278,9 +311,11 @@ def main():
                     info[futs[f]] = r
 
     trust = trusted_urls()
-    log("上游已测速线路 %d 条（这些不受探测结果影响，一律保留并排最前）" % len(trust))
+    log("上游已测速线路 %d 条" % len(trust))
+    cn = cn_hosts([u for _, u, _ in pairs if not is_v6(u)])
+    log("国内 IP 线路 %d 条（家里直连最快，排最前）" % len(cn))
 
-    # 组装：可用的排前面；伪直播/循环广告文件一律剔除
+    # 组装：伪直播/循环广告文件剔除；按 国内 IP > 上游测速 > 实测可用 分梯队
     JUNK_NAME = ("测试", "试看", "广告", "推广", "demo", "test", "促销", "福利")
     per = {}
     ok_total = 0
@@ -294,17 +329,21 @@ def main():
         if any(k in n.lower() for k in JUNK_NAME):
             continue
         hh = max(h, name_height(n), url_height(u))
-        d = per.setdefault(n, {"group": g, "trust": [], "ok": [], "bad": [], "v6": []})
+        d = per.setdefault(n, {"group": g, "good": [], "bad": [], "v6": []})
         if is_v6(u):
             # IPv6 线路无法在海外探测，单独归档，不影响 IPv4 清单
             d["v6"].append((u, hh, kbps))
             continue
-        if u in trust or u.split("?")[0] in trust:
-            # 上游已测速：探测结果不可信，直接收下；只用于组内排序
-            d["trust"].append((u, hh, kbps))
+        base = u.split("?")[0]
+        if (u in cn) or (base in cn):
+            # 国内 IP：家里直连最快，第一梯队（能连通更好）
+            d["good"].append((u, hh, kbps, 0 if ok else 2))
+            ok_total += 1
+        elif (u in trust) or (base in trust):
+            d["good"].append((u, hh, kbps, 1))
             ok_total += 1
         elif ok:
-            d["ok"].append((u, hh, kbps))
+            d["good"].append((u, hh, kbps, 2))
             ok_total += 1
         else:
             d["bad"].append((u, hh, kbps))
@@ -313,15 +352,15 @@ def main():
     for n, d in per.items():
         def score(x):
             return (-x[1], -x[2])
-        tl = sorted(d["trust"], key=score)[:MAX_PER_CHANNEL]
-        gl = sorted(d["ok"], key=score)[:MAX_PER_CHANNEL]
-        good = tl[:MAX_PER_CHANNEL]
-        if len(good) < MAX_PER_CHANNEL:
-            good += gl[:MAX_PER_CHANNEL - len(good)]
-        # 有实测可用的就只用可用的；一个都没测通的，留 2 条原线路兜底
+
+        def gscore(x):
+            return (x[3], -x[1], -x[2])
+
+        good = sorted(d["good"], key=gscore)[:MAX_PER_CHANNEL]
+        # 一条都没通的，留 2 条原线路兜底（优先国内 IP）
         spare = [] if good else sorted(
-            d["bad"], key=lambda x: (0 if x[0] in trust else 1, -x[1], -x[2]))[:2]
-        urls = good + spare
+            d["bad"], key=lambda x: (0 if x[0].split("?")[0] in cn else 1, -x[1], -x[2]))[:2]
+        urls = [(u, h, k) for u, h, k, _ in good] + spare
         if urls:
             chan[n] = {"group": d["group"], "urls": urls}
         v6 = sorted(d["v6"], key=score)[:MAX_PER_CHANNEL]
@@ -385,10 +424,22 @@ def main():
     hd = pack(min_height=1080)
     write_txt(os.path.join(OUT, "live_hd.txt"), hd)
 
-    # IPv6 版（国内运营商直连，家里有 IPv6 才用）
+    # IPv6 版（运营商直连，家里有 IPv6 才用）
     pack6 = make_pack(chan6)
     write_txt(os.path.join(OUT, "live_v6.txt"), pack6())
     write_txt(os.path.join(OUT, "live_v6_top.txt"), pack6(only={"央视频道", "卫视频道"}))
+
+    # 混合版：每台先放 IPv6，后面接 IPv4 备用；播不动就按菜单键换下一条
+    chanmix = {}
+    for n in list(chan6.keys()) + [x for x in chan if x not in chan6]:
+        grp = (chan6.get(n) or chan.get(n))["group"]
+        v6u = list(chan6.get(n, {}).get("urls", []))[:3]
+        v4u = list(chan.get(n, {}).get("urls", []))[:3]
+        if v6u or v4u:
+            chanmix[n] = {"group": grp, "urls": v6u + v4u}
+    packm = make_pack(chanmix)
+    write_txt(os.path.join(OUT, "live_mix.txt"), packm())
+    write_txt(os.path.join(OUT, "live_mix_top.txt"), packm(only={"央视频道", "卫视频道"}))
 
     # m3u：tvg-id 用频道名，Guovin 的 EPG id 就是“CCTV-1 / 湖南卫视”这种写法
     m3u = ['#EXTM3U x-tvg-url="%s"' % EPG_URL]
@@ -403,8 +454,8 @@ def main():
 
     n_url = sum(len(x[1]) for g in full for x in g["items"])
     hd_chan = sum(len(g["items"]) for g in hd)
-    log("完成：%d 个频道 / %d 条线路；高清(1080p+)频道 %d 个；IPv6 频道 %d 个"
-        % (len(chan), n_url, hd_chan, len(chan6)))
+    log("完成：%d 个频道 / %d 条线路；高清 %d 个；IPv6 %d 个；混合 %d 个"
+        % (len(chan), n_url, hd_chan, len(chan6), len(chanmix)))
 
     stats = {
         "channels": len(chan),
@@ -412,6 +463,7 @@ def main():
         "hd_channels": hd_chan,
         "loop_dropped": loop_total,
         "v6_channels": len(chan6),
+        "cn_lines": len(cn),
         "groups": {g["name"]: len(g["items"]) for g in full},
         "quality": {
             "4K": sum(1 for d in chan.values() for x in d["urls"] if x[1] >= 2000),
