@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """收尾处理：
-1) 台名归一：CCTV-1综合 / CCTV-7国防军事 / CCTV-5体育 → CCTV-1 / CCTV-7 / CCTV-5（对上节目单 EPG 的 id）
-2) 同名频道合并成一台，去掉 576i/1080p 之类的重复小号与 rtsp 线路
-3) 央视/卫视频道：电信/联通线路打头，移动公网口（常播广告）排后，海外留 1 条兜底
+1) 台名归一：CCTV-1综合 / CCTV-7国防军事 / CCTV-5体育 → CCTV-1 / CCTV-7 / CCTV-5
+2) 同名频道合并成一台，去掉 576i 等重复小号与 rtsp 线路
+3) 央视/卫视频道按运营商排库：联通 > 电信 > 公网CDN > IPv6 > 移动（移动公网口只会放广告），海外留 1 条兜底
 """
 import json
 import re
@@ -26,7 +26,7 @@ def norm(n):
 
 
 def probe_hosts(urls):
-    """返回 (国内IP集合, 移动线路集合)：移动公网单播只会播广告，故排到后面"""
+    """返回 (国内IP集合, 移动集合, 联通集合)：移动公网单播只会播广告，故排到最后"""
     hosts = {}
     for u in urls:
         h = urlparse(u).hostname
@@ -38,7 +38,7 @@ def probe_hosts(urls):
             continue
         hosts.setdefault(ip, []).append(u)
     ips = sorted(hosts)
-    cn, mob = set(), set()
+    cn, mob, cu = set(), set(), set()
     for i in range(0, len(ips), 100):
         try:
             req = urllib.request.Request(
@@ -55,8 +55,10 @@ def probe_hosts(urls):
             txt = (it.get("isp") or "") + " " + (it.get("org") or "")
             if "Mobile" in txt or "移动" in txt:
                 mob.update(hosts.get(q, []))
+            if "Unicom" in txt or "联通" in txt:
+                cu.update(hosts.get(q, []))
         time.sleep(1.6)
-    return cn, mob
+    return cn, mob, cu
 
 
 def parse(path):
@@ -84,7 +86,7 @@ def fix(path):
     if not groups:
         return
     cctv_urls = [u for g in groups if g["name"] in ("央视频道", "卫视频道") for _, u in g["items"]]
-    cn, mob = probe_hosts(cctv_urls) if cctv_urls else (set(), set())
+    cn, mob, cu = probe_hosts(cctv_urls) if cctv_urls else (set(), set(), set())
 
     out, seen = [], set()
     for g in groups:
@@ -106,16 +108,18 @@ def fix(path):
             if g["name"] in ("央视频道", "卫视频道"):
                 clean = [x for x in us if "/SNM/" not in x and "ucdn.sd.chinamobile.com" not in x
                          and not x.lower().startswith(("rtsp://", "rtmp://", "rtp://"))]
-                if clean:
-                    us = clean
                 if JUNK.search(n):
                     continue
+                if not clean:          # 只剩移动授权口(广告)，这台先不列
+                    continue
+                us = clean
                 v6 = [x for x in us if "[" in x][:1]           # IPv6 留 1 条
                 rest = [x for x in us if x not in v6]
-                fixed = [x for x in rest if x in cn and x not in mob]   # 电信 / 联通 / 广电
-                mv = [x for x in rest if x in mob]                      # 移动公网口：常播广告，排后
-                out_cn = [x for x in rest if x not in cn]
-                us = fixed[:3] + v6 + mv[:1] + out_cn[:1]
+                uni = [x for x in rest if x in cu]                        # 联通（家宽就是联通，先给联通）
+                tel = [x for x in rest if x in cn and x not in cu and x not in mob]   # 电信 / 广电
+                oth = [x for x in rest if x not in cn]                    # 公网 CDN（跨网都能连）
+                mv = [x for x in rest if x in mob]                         # 移动公网口：常播广告，最后
+                us = uni[:2] + tel[:2] + oth[:1] + v6 + mv[:1]
                 if not us:
                     us = rest[:2]
             for u in us:
